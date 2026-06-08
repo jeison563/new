@@ -10,4 +10,18 @@ const login = async (req, res) => {
     }
 };
 
-module.exports = { login };
+const register = async (req, res) => {
+    try {
+        const { username, password } = req.body;
+        const user = await authService.register(username, password);
+        res.status(201).json({ message: "Usuario registrado", user });
+    } catch (err) {
+        res.status(400).json({ error: err.message });
+    }
+};
+
+const me = async (req, res) => {
+    res.json({ user: req.user });
+};
+
+module.exports = { login, register, me };

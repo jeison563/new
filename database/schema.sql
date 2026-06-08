@@ -1,21 +1,19 @@
-CREATE DATABASE inventory_db;
+\c inventory_system_v1
 
-\ c inventory_db;
-
-CREATE TABLE roles (
+CREATE TABLE IF NOT EXISTS roles (
     id SERIAL PRIMARY KEY,
     name VARCHAR(30) UNIQUE
 );
 
-CREATE TABLE users (
+CREATE TABLE IF NOT EXISTS users (
     id SERIAL PRIMARY KEY,
     username VARCHAR(50) UNIQUE,
     password VARCHAR(255),
     role_id INT REFERENCES roles(id),
-    active BOOLEAN DEFAULT true
+    active BOOLEAN NOT NULL DEFAULT true
 );
 
-CREATE TABLE products (
+CREATE TABLE IF NOT EXISTS products (
     id SERIAL PRIMARY KEY,
     name VARCHAR(100),
     code VARCHAR(50) UNIQUE,
@@ -25,11 +23,12 @@ CREATE TABLE products (
     supplier_id INT,
     purchase_price DECIMAL,
     sale_price DECIMAL,
-    stock INT DEFAULT 0,
-    min_stock INT DEFAULT 0
+    stock INT NOT NULL DEFAULT 0,
+    min_stock INT NOT NULL DEFAULT 0,
+    active BOOLEAN NOT NULL DEFAULT true
 );
 
-CREATE TABLE movements (
+CREATE TABLE IF NOT EXISTS movements (
     id SERIAL PRIMARY KEY,
     product_id INT REFERENCES products(id),
     type VARCHAR(20),
@@ -37,3 +36,5 @@ CREATE TABLE movements (
     user_id INT REFERENCES users(id),
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
+
+CREATE INDEX IF NOT EXISTS idx_products_active ON products(active);

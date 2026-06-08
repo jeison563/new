@@ -1,156 +1,197 @@
-const MOVEMENT_API = "http://localhost:3000/api/movements";
 const PRODUCT_API = "http://localhost:3000/api/products";
+const MOVEMENT_API = "http://localhost:3000/api/movements";
+const AUTH_ME = "http://localhost:3000/api/auth/me";
+
 const token = localStorage.getItem("token");
 
-/* ========================================
-VALIDACIÓN DE SESIÓN
-======================================== */
+if (!token) window.location.href = "index.html";
 
-if (!token) {
-    window.location.href = "index.html";
+function authHeaders(extra = {}) {
+    return { ...extra, Authorization: `Bearer ${token}` };
 }
 
-/* ========================================
-CARGAR PRODUCTOS EN SELECT
-======================================== */
-
-async function loadProductsSelect() {
-    try {
-        const response = await fetch(PRODUCT_API, {
-            headers: { Authorization: `Bearer ${token}` }
-        });
-
-        if (!response.ok) throw new Error();
-
-        const products = await response.json();
-        const select = document.getElementById("productSelect");
-
-        if (!select) return;
-
-        select.innerHTML = "";
-
-        products.forEach(product => {
-            const option = document.createElement("option");
-            option.value = product.id;
-            option.textContent = `${product.name} (Stock: ${product.stock})`;
-            select.appendChild(option);
-        });
-
-    } catch (error) {
-        alert("Error cargando productos");
-    }
+function setText(el, text, className = "") {
+    if (!el) return;
+    el.className = className;
+    el.textContent = text;
 }
 
-/* ========================================
-CARGAR PRODUCTOS EN TABLA
-======================================== */
-
-async function loadProductsTable() {
-    try {
-        const response = await fetch(PRODUCT_API, {
-            headers: { Authorization: `Bearer ${token}` }
-        });
-
-        if (!response.ok) throw new Error();
-
-        const products = await response.json();
-        const table = document.getElementById("productTable");
-
-        if (!table) return;
-
-        table.innerHTML = "";
-
-        products.forEach(product => {
-            const row = document.createElement("tr");
-
-            const nameCell = document.createElement("td");
-            nameCell.textContent = product.name;
-
-            const codeCell = document.createElement("td");
-            codeCell.textContent = product.code;
-
-            const stockCell = document.createElement("td");
-            stockCell.textContent = product.stock;
-
-            row.appendChild(nameCell);
-            row.appendChild(codeCell);
-            row.appendChild(stockCell);
-
-            table.appendChild(row);
-        });
-
-    } catch (error) {
-        alert("Error cargando tabla de productos");
-    }
-}
-
-/* ========================================
-REGISTRAR MOVIMIENTO
-======================================== */
-
-async function registerMovement() {
-    const productSelect = document.getElementById("productSelect");
-    const movementType = document.getElementById("movementType");
-    const quantityInput = document.getElementById("quantity");
-
-    const product_id = productSelect.value;
-    const type = movementType.value;
-    const quantity = parseInt(quantityInput.value);
-
-    if (!quantity || quantity <= 0) {
-        alert("Ingrese una cantidad válida");
-        return;
-    }
+async function loadCurrentUser() {
+    const el = document.getElementById("currentUser");
+    if (!el) return;
 
     try {
-        // Obtener producto actual para validar stock
-        const productResponse = await fetch(`${PRODUCT_API}/${product_id}`, {
-            headers: { Authorization: `Bearer ${token}` }
+        const res = await fetch(AUTH_ME, {
+            headers: { Authorization: `Bearer ${localStorage.getItem("token")}` },
         });
+        const data = await res.json();
 
-        const product = await productResponse.json();
-
-        if (type === "salida" && quantity > product.stock) {
-            alert("No hay suficiente stock para esta salida");
+        if (!res.ok) {
+            el.textContent = "Sesión inválida";
             return;
         }
 
-        const response = await fetch(MOVEMENT_API, {
-            method: "POST",
-            headers: {
-                "Content-Type": "application/json",
-                Authorization: `Bearer ${token}`
-            },
-            body: JSON.stringify({
-                product_id,
-                type,
-                quantity
-            })
-        });
-
-        const data = await response.json();
-
-        if (response.ok) {
-            alert(`Movimiento registrado correctamente`);
-            quantityInput.value = "";
-
-            // Actualizar vista
-            loadProductsSelect();
-            loadProductsTable();
-        } else {
-            alert(data.error || "Error registrando movimiento");
-        }
-
-    } catch (error) {
-        alert("Error registrando movimiento");
+        el.textContent = `Usuario: ${data.user.username} (id: ${data.user.id}, rol: ${data.user.role})`;
+    } catch {
+        el.textContent = "Error cargando usuario";
     }
 }
 
-/* ========================================
-INICIALIZACIÓN AUTOMÁTICA
-======================================== */
+async function fetchProducts() {
+    const res = await fetch(PRODUCT_API, { headers: authHeaders() });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || "Error obteniendo productos");
+    return data;
+}
+
+function render(products) {
+    const table = document.getElementById("productTable");
+    if (table) {
+        table.innerHTML = "";
+        if (!Array.isArray(products) || products.length === 0) {
+            table.innerHTML = `<tr><td colspan="4">No hay productos</td></tr>`;
+        } else {
+            products.forEach((p) => {
+                const tr = document.createElement("tr");
+                tr.innerHTML = `
+          <td>${p.name}</td>
+          <td>${p.code}</td>
+          <td>${p.stock}</td>
+          <td><button class="btn btn-sm btn-danger" type="button">Eliminar</button></td>
+        `;
+                tr.querySelector("button").addEventListener("click", () => deleteProduct(p.id, p.name));
+                table.appendChild(tr);
+            });
+        }
+    }
+
+    const select = document.getElementById("productSelect");
+    const hint = document.getElementById("movementHint");
+    const registerBtn = document.getElementById("registerBtn");
+
+    if (select) {
+        if (!Array.isArray(products) || products.length === 0) {
+            select.innerHTML = `<option value="">-- No hay productos --</option>`;
+            if (hint) hint.textContent = "No hay productos activos. Cree un producto primero.";
+            if (registerBtn) registerBtn.disabled = true;
+        } else {
+            select.innerHTML = `<option value="">-- Seleccione un producto --</option>`;
+            products.forEach((p) => {
+                const opt = document.createElement("option");
+                opt.value = String(p.id);
+                opt.textContent = `${p.name} (Stock: ${p.stock})`;
+                select.appendChild(opt);
+            });
+            if (hint) hint.textContent = "";
+            if (registerBtn) registerBtn.disabled = false;
+        }
+    }
+}
+
+async function refreshUI() {
+    try {
+        const products = await fetchProducts();
+        render(products);
+    } catch (e) {
+        console.error(e);
+        const table = document.getElementById("productTable");
+        if (table) table.innerHTML = `<tr><td colspan="4">${e.message}</td></tr>`;
+    }
+}
+
+async function createProduct(e) {
+    e.preventDefault();
+
+    const msg = document.getElementById("productMsg");
+    setText(msg, "");
+
+    const name = document.getElementById("pName")?.value?.trim();
+    const code = document.getElementById("pCode")?.value?.trim();
+    const stock = Number(document.getElementById("pStock")?.value);
+
+    if (!name) return setText(msg, "Nombre requerido", "text-danger");
+    if (!code) return setText(msg, "Código requerido", "text-danger");
+    if (!Number.isInteger(stock) || stock < 0) return setText(msg, "Stock inválido", "text-danger");
+
+    const payload = {
+        name,
+        code,
+        description: null,
+        unit: null,
+        category_id: null,
+        supplier_id: null,
+        purchase_price: 0,
+        sale_price: 0,
+        stock,
+        min_stock: 0,
+    };
+
+    try {
+        const res = await fetch(PRODUCT_API, {
+            method: "POST",
+            headers: authHeaders({ "Content-Type": "application/json" }),
+            body: JSON.stringify(payload),
+        });
+
+        const data = await res.json().catch(() => ({}));
+
+        if (!res.ok) throw new Error(data.error || "Error creando producto");
+
+        setText(msg, "Producto creado correctamente", "text-success");
+        document.getElementById("createProductForm").reset();
+        document.getElementById("pStock").value = 0;
+
+        await refreshUI();
+    } catch (err) {
+        console.error(err);
+        setText(msg, err.message, "text-danger");
+    }
+}
+
+async function deleteProduct(id, name) {
+    if (!confirm(`¿Desactivar "${name}"?`)) return;
+
+    const res = await fetch(`${PRODUCT_API}/${id}`, {
+        method: "DELETE",
+        headers: authHeaders(),
+    });
+
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) return alert(data.error || "Error desactivando");
+
+    await refreshUI();
+}
+
+async function registerMovement() {
+    const product_id = Number(document.getElementById("productSelect")?.value);
+    const type = document.getElementById("movementType")?.value;
+    const quantity = Number(document.getElementById("quantity")?.value);
+
+    if (!Number.isInteger(product_id) || product_id <= 0) return alert("Seleccione un producto válido");
+    if (!["entrada", "salida"].includes(type)) return alert("Tipo inválido");
+    if (!Number.isFinite(quantity) || quantity <= 0) return alert("Cantidad inválida");
+
+    const res = await fetch(MOVEMENT_API, {
+        method: "POST",
+        headers: authHeaders({ "Content-Type": "application/json" }),
+        body: JSON.stringify({ product_id, type, quantity }),
+    });
+
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) return alert(data.error || "Error registrando movimiento");
+
+    alert("Movimiento registrado");
+    document.getElementById("quantity").value = "";
+    await refreshUI();
+}
+
+window.registerMovement = registerMovement;
 
 document.addEventListener("DOMContentLoaded", () => {
-    loadProductsSelect();
-    loadProductsTable();
+    console.log("movements.js cargado OK");
+
+    document.getElementById("createProductForm")?.addEventListener("submit", createProduct);
+
+    loadCurrentUser();
+    refreshUI();
 });
